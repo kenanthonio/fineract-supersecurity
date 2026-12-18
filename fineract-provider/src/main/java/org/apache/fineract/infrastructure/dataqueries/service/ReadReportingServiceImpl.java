@@ -259,8 +259,31 @@ public class ReadReportingServiceImpl implements ReadReportingService {
                     throw new InputValidationException("Parameter '%s' of type '%s' cannot be used in display-literal position"
                             .formatted(paramName, formatType != null ? formatType : "unregistered"));
                 }
-                // Substitute as string literal — preserves varchar return type
-                sql = sql.replaceAll(displayPattern, "'" + Matcher.quoteReplacement(entry.getValue()) + "'$1");
+                // Substitute as string literal — preserves varchar return type. Values are parsed and normalized
+                // strictly by declared type so no caller-supplied text can alter the SQL literal.
+                if (entry.getValue() == null) {
+                    throw new InputValidationException("Parameter '%s' value is required".formatted(paramName));
+                }
+                final String displayValue;
+                if (formatType.equalsIgnoreCase("number") || formatType.equalsIgnoreCase("integer")) {
+                    try {
+                        if (formatType.equalsIgnoreCase("integer")) {
+                            displayValue = Long.toString(Long.parseLong(entry.getValue()));
+                        } else {
+                            displayValue = new BigDecimal(entry.getValue()).toPlainString();
+                        }
+                    } catch (NumberFormatException e) {
+                        throw new InputValidationException("Parameter '%s' value is not a valid %s"
+                                .formatted(paramName, formatType.toLowerCase(Locale.ROOT)));
+                    }
+                } else {
+                    try {
+                        displayValue = java.sql.Date.valueOf(entry.getValue()).toString();
+                    } catch (IllegalArgumentException e) {
+                        throw new InputValidationException("Parameter '%s' value is not a valid date".formatted(paramName));
+                    }
+                }
+                sql = sql.replaceAll(displayPattern, "'" + Matcher.quoteReplacement(displayValue) + "'$1");
             }
         }
 
